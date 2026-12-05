@@ -1,1 +1,75 @@
 
+name: PocketCore Builds
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '**.zip'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: mc1201
+            java: '17'
+          - module: mc1211
+            java: '21'
+          - module: mc1214
+            java: '21'
+          - module: mc1215
+            java: '21'
+          - module: mc1218
+            java: '21'
+          - module: mc12111
+            java: '21'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Extract PocketCore source
+        shell: bash
+        run: |
+          mkdir -p source
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "PocketCore ZIP not found in repository root"
+            exit 1
+          fi
+          unzip -q "$ZIP_FILE" -d source
+          SETTINGS=$(find source -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "settings.gradle not found in ZIP"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Build selected Minecraft version
+        run: gradle -p "$PROJECT_DIR" :${{ matrix.module }}:build --no-daemon --max-workers=2
+
+      - name: Upload JAR
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketCore-${{ matrix.module }}
+          path: source/**/${{ matrix.module }}/build/libs/*.jar
+          if-no-files-found: warn
