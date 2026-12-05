@@ -52,6 +52,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p source
+
           ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
@@ -59,7 +60,6 @@ jobs:
             exit 1
           fi
 
-          echo "Using source: $ZIP_FILE"
           unzip -q "$ZIP_FILE" -d source
 
           SETTINGS=$(find source \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
@@ -72,22 +72,27 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Project directory: $PROJECT_DIR"
+          echo "Project: $PROJECT_DIR"
 
-      - name: Fix legacy Loom plugin ID
+      - name: Fix Loom plugin IDs in all modules
         shell: bash
         run: |
-          BUILD_FILE="$PROJECT_DIR/build.gradle"
+          echo "Before fixing:"
+          grep -Rn "fabric-loom" "$PROJECT_DIR" --include="*.gradle" --include="*.gradle.kts" || true
 
-          if [ ! -f "$BUILD_FILE" ]; then
-            echo "ERROR: Root build.gradle not found"
-            exit 1
-          fi
+          find "$PROJECT_DIR" -type f \
+            \( -name '*.gradle' -o -name '*.gradle.kts' \) \
+            -exec sed -i 's/net.fabricmc.fabric-loom-remap/fabric-loom/g' {} +
 
-          sed -i 's/net.fabricmc.fabric-loom-remap/fabric-loom/g' "$BUILD_FILE"
+          echo "After fixing:"
+          grep -Rn "fabric-loom" "$PROJECT_DIR" --include="*.gradle" --include="*.gradle.kts" || true
 
-          echo "Loom plugin declaration:"
-          grep -n "fabric-loom" "$BUILD_FILE" || true
+      - name: Verify project modules
+        shell: bash
+        run: |
+          test -f "$PROJECT_DIR/build.gradle"
+          test -f "$PROJECT_DIR/${{ matrix.module }}/build.gradle"
+          echo "Module ${{ matrix.module }} found"
 
       - name: Build selected Minecraft version
         shell: bash
@@ -97,7 +102,7 @@ jobs:
             --max-workers=2 \
             --stacktrace
 
-      - name: Upload build artifacts
+      - name: Upload JAR
         if: always()
         uses: actions/upload-artifact@v4
         with:
