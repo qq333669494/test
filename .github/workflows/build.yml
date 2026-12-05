@@ -1,4 +1,3 @@
-
 name: PocketCore Builds
 
 on:
@@ -71,23 +70,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p source
-
           ZIP_FILE="$(find . -maxdepth 2 -type f -name '*.zip' -print -quit)"
-
           if [ -z "$ZIP_FILE" ]; then
             echo 'ERROR: PocketCore source ZIP was not found.'
             exit 1
           fi
-
           unzip -q "$ZIP_FILE" -d source
-
           PROJECT_DIR="$(find source -type f -name settings.gradle -print -quit | xargs -r dirname)"
-
           if [ -z "$PROJECT_DIR" ]; then
             echo 'ERROR: settings.gradle was not found in the source archive.'
             exit 1
           fi
-
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Using source project: $PROJECT_DIR"
 
@@ -95,15 +88,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           BUILD_DIR="$RUNNER_TEMP/pocketcore-${{ matrix.module }}"
-
           mkdir -p "$BUILD_DIR/common"
-
           cp -a "$PROJECT_DIR/${{ matrix.module }}/." "$BUILD_DIR/"
           cp -a "$PROJECT_DIR/common/src" "$BUILD_DIR/common/"
           cp "$PROJECT_DIR/gradle.properties" "$BUILD_DIR/gradle.properties"
-
           cat > "$BUILD_DIR/settings.gradle" <<'EOF'
           pluginManagement {
               repositories {
@@ -112,7 +101,6 @@ jobs:
                   mavenCentral()
               }
           }
-
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
               repositories {
@@ -120,19 +108,14 @@ jobs:
                   mavenCentral()
               }
           }
-
           rootProject.name = 'PocketCore-${{ matrix.module }}'
           EOF
+          cat >> "$BUILD_DIR/build.gradle" <<'EOF'
 
-          cat > "$BUILD_DIR/build.gradle" <<'EOF'
-          allprojects {
-              group = 'dev.pocketcore'
-              version = '0.3.0-dev'
-          }
+          group = 'dev.pocketcore'
+          version = '0.3.0-dev'
           EOF
-
           echo "BUILD_DIR=$BUILD_DIR" >> "$GITHUB_ENV"
-
           echo 'Isolated module build files:'
           find "$BUILD_DIR" -maxdepth 3 -type f | sort
 
@@ -140,29 +123,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           export JAVA_HOME="${{ steps.setup-java.outputs.path }}"
           export PATH="$JAVA_HOME/bin:$PATH"
-
           echo "Minecraft: ${{ matrix.minecraft }}"
           echo "Module: ${{ matrix.module }}"
           echo "Java: ${{ matrix.java }}"
           echo "Gradle: ${{ matrix.gradle }}"
           echo "Loom: ${{ matrix.loom }}"
-
           java -version
           gradle --version
-
-          grep -nE "fabric-loom.*${{ matrix.loom }}" "$BUILD_DIR/build.gradle"
+          grep -F "id 'fabric-loom' version '${{ matrix.loom }}'" "$BUILD_DIR/build.gradle"
 
       - name: Build isolated module
         shell: bash
         run: |
           set -euo pipefail
-
           export JAVA_HOME="${{ steps.setup-java.outputs.path }}"
           export PATH="$JAVA_HOME/bin:$PATH"
-
           gradle -p "$BUILD_DIR" build \
             --no-daemon \
             --no-configuration-cache \
