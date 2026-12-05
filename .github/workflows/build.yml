@@ -33,30 +33,40 @@ jobs:
           - module: mc12111
             java: '21'
 
+    env:
+      JAVA_VERSION: ${{ matrix.java }}
+
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Install Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+
+      - name: Verify Java
+        shell: bash
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version
+          javac -version
+          echo "org.gradle.java.home=$JAVA_HOME" >> "$GITHUB_ENV"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12.1'
 
-      - name: Extract source ZIP
+      - name: Extract source
         shell: bash
         run: |
           mkdir -p source
-
           ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: PocketCore ZIP not found"
+            echo "PocketCore ZIP not found"
             exit 1
           fi
 
@@ -65,49 +75,37 @@ jobs:
           SETTINGS=$(find source \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle not found"
+            echo "settings.gradle not found"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Project: $PROJECT_DIR"
-
-      - name: Fix Loom plugin IDs in all modules
+      - name: Fix Loom plugin IDs
         shell: bash
         run: |
-          echo "Before fixing:"
-          grep -Rn "fabric-loom" "$PROJECT_DIR" --include="*.gradle" --include="*.gradle.kts" || true
-
           find "$PROJECT_DIR" -type f \
             \( -name '*.gradle' -o -name '*.gradle.kts' \) \
             -exec sed -i 's/net.fabricmc.fabric-loom-remap/fabric-loom/g' {} +
 
-          echo "After fixing:"
-          grep -Rn "fabric-loom" "$PROJECT_DIR" --include="*.gradle" --include="*.gradle.kts" || true
-
-      - name: Verify project modules
+      - name: Build
         shell: bash
         run: |
-          test -f "$PROJECT_DIR/build.gradle"
-          test -f "$PROJECT_DIR/${{ matrix.module }}/build.gradle"
-          echo "Module ${{ matrix.module }} found"
+          echo "Building ${{ matrix.module }}"
+          echo "Using Java:"
+          java -version
 
-      - name: Build selected Minecraft version
-        shell: bash
-        run: |
           gradle -p "$PROJECT_DIR" ":${{ matrix.module }}:build" \
             --no-daemon \
             --max-workers=2 \
             --stacktrace
 
       - name: Upload JAR
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: PocketCore-${{ matrix.module }}
-          path: |
-            source/**/${{ matrix.module }}/build/libs/*.jar
-          if-no-files-found: warn
+          path: source/**/${{ matrix.module }}/build/libs/*.jar
+          if-no-files-found: error
           retention-days: 14
